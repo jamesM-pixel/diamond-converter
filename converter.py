@@ -11,20 +11,16 @@ app = FastAPI(title="Stargrown to Nemi Converter")
 
 SOURCE_URL = "http://www.stargrowndiamonds.com/api/getstock?user=dqXuYTvUuMYdrb7uDg+NSQ==&key=VgeXFJFCdGyqC6SJVkvijrYNn1P7yxcDMnyrcQ1Pbqk="
 
-def safe_float(val):
-    if not val: return None
+def safe_float(val, default=0.0):
+    if not val: return default
     try:
         return float(str(val).replace(',', '.').strip())
     except ValueError:
-        return None
+        return default
 
 @app.get("/inventory")
 def get_inventory(x_api_key: str = Header(None)):
-    # 1. Берем секретный ключ из переменных окружения (Render)
-    # Если переменной нет (например, при локальном тесте), используется fallback
     SECRET_KEY = os.environ.get("MY_API_KEY", "fallback_key_for_local_testing")
-
-    # 2. Проверка ключа
     if x_api_key != SECRET_KEY:
         raise HTTPException(status_code=401, detail="Invalid API Key")
 
@@ -46,6 +42,7 @@ def get_inventory(x_api_key: str = Header(None)):
                 el = stone.find(tag_name)
                 return el.text.strip() if el is not None and el.text else ""
 
+            # Более точная имитация структуры Nemi
             record = {
                 "id": i + 1,
                 "publicId": str(uuid.uuid4()),
@@ -53,11 +50,11 @@ def get_inventory(x_api_key: str = Header(None)):
                 "stockId": get_text("Stone_x0020_Id"),
                 "status": "AVAILABLE" if get_text("Status") == "S" else "SOLD",
                 "isMemoSold": False,
-                "soldPrice": None,
-                "soldDiscount": None,
-                "soldAt": None,
-                "pair": None,
-                "pairedStockNum": None,
+                "soldPrice": 0.0,         # Вместо null
+                "soldDiscount": 0.0,      # Вместо null
+                "soldAt": "",             # Вместо null
+                "pair": "",               # Вместо null
+                "pairedStockNum": "",     # Вместо null
                 "shape": get_text("Shape"),
                 "color": get_text("Color"),
                 "clarity": get_text("Clarity"),
@@ -77,7 +74,11 @@ def get_inventory(x_api_key: str = Header(None)):
                 "depth": safe_float(get_text("TotDepth_x0020__x0025_")),
                 "imageUrl": get_text("Image"),
                 "videoUrl": get_text("Video"),
-                "girdle": get_text("Culet")
+                "girdle": get_text("Culet"),
+                
+                # Добавим еще пару полей, которые могут быть обязательными
+                "rapRate": safe_float(get_text("RapRate")),
+                "lab": get_text("LAB")
             }
             parsed_data.append(record)
 
