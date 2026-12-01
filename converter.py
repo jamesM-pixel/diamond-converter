@@ -1,3 +1,4 @@
+import os
 import requests
 import uuid
 import xml.etree.ElementTree as ET
@@ -10,9 +11,6 @@ app = FastAPI(title="Stargrown to Nemi Converter")
 
 SOURCE_URL = "http://www.stargrowndiamonds.com/api/getstock?user=dqXuYTvUuMYdrb7uDg+NSQ==&key=VgeXFJFCdGyqC6SJVkvijrYNn1P7yxcDMnyrcQ1Pbqk="
 
-# ⚠️ ВАШ СЕКРЕТНЫЙ КЛЮЧ (придумайте свой или оставьте этот)
-SECRET_KEY = "sk_live_kHrflch9EQJBcwnCMb00RuO6zZ8y3bV"
-
 def safe_float(val):
     if not val: return None
     try:
@@ -22,7 +20,11 @@ def safe_float(val):
 
 @app.get("/inventory")
 def get_inventory(x_api_key: str = Header(None)):
-    # 1. Проверка ключа (как в Nemi)
+    # 1. Берем секретный ключ из переменных окружения (Render)
+    # Если переменной нет (например, при локальном тесте), используется fallback
+    SECRET_KEY = os.environ.get("MY_API_KEY", "fallback_key_for_local_testing")
+
+    # 2. Проверка ключа
     if x_api_key != SECRET_KEY:
         raise HTTPException(status_code=401, detail="Invalid API Key")
 
@@ -47,7 +49,7 @@ def get_inventory(x_api_key: str = Header(None)):
             record = {
                 "id": i + 1,
                 "publicId": str(uuid.uuid4()),
-                "supplierId": 36, # Добавили для схожести с Nemi
+                "supplierId": 36,
                 "stockId": get_text("Stone_x0020_Id"),
                 "status": "AVAILABLE" if get_text("Status") == "S" else "SOLD",
                 "isMemoSold": False,
