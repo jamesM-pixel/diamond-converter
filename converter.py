@@ -1,7 +1,7 @@
 import requests
 import uuid
 import xml.etree.ElementTree as ET
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
 from fastapi.responses import JSONResponse
 import uvicorn
 import re
@@ -9,6 +9,9 @@ import re
 app = FastAPI(title="Stargrown to Nemi Converter")
 
 SOURCE_URL = "http://www.stargrowndiamonds.com/api/getstock?user=dqXuYTvUuMYdrb7uDg+NSQ==&key=VgeXFJFCdGyqC6SJVkvijrYNn1P7yxcDMnyrcQ1Pbqk="
+
+# ⚠️ ВАШ СЕКРЕТНЫЙ КЛЮЧ (придумайте свой или оставьте этот)
+SECRET_KEY = "sk_live_kHrflch9EQJBcwnCMb00RuO6zZ8y3bV"
 
 def safe_float(val):
     if not val: return None
@@ -18,37 +21,41 @@ def safe_float(val):
         return None
 
 @app.get("/inventory")
-def get_inventory():
+def get_inventory(x_api_key: str = Header(None)):
+    # 1. Проверка ключа (как в Nemi)
+    if x_api_key != SECRET_KEY:
+        raise HTTPException(status_code=401, detail="Invalid API Key")
+
     try:
         response = requests.get(SOURCE_URL, timeout=30)
         response.raise_for_status()
         
         text_data = response.text
-        
-        # Отрезаем мусор, если он есть после закрывающего тега
         match = re.search(r'</Inventory>', text_data, re.IGNORECASE)
         if match:
             text_data = text_data[:match.end()]
             
-        # Парсим чистый XML
         root = ET.fromstring(text_data)
-        
         parsed_data = []
-        
-        # Находим все блоки ExcelData (каждый блок = один камень)
         stones = root.findall('.//ExcelData')
         
         for i, stone in enumerate(stones):
-            # Функция для безопасного получения текста тега
             def get_text(tag_name):
                 el = stone.find(tag_name)
                 return el.text.strip() if el is not None and el.text else ""
 
-            # Собираем данные, используя точные имена тегов из XML
             record = {
+                "id": i + 1,
+                "publicId": str(uuid.uuid4()),
+                "supplierId": 36, # Добавили для схожести с Nemi
                 "stockId": get_text("Stone_x0020_Id"),
-                "status": get_text("Status") or "S",
-                "imageUrl": get_text("Image"),
+                "status": "AVAILABLE" if get_text("Status") == "S" else "SOLD",
+                "isMemoSold": False,
+                "soldPrice": None,
+                "soldDiscount": None,
+                "soldAt": None,
+                "pair": None,
+                "pairedStockNum": None,
                 "shape": get_text("Shape"),
                 "color": get_text("Color"),
                 "clarity": get_text("Clarity"),
@@ -56,40 +63,32 @@ def get_inventory():
                 "polish": get_text("Polish"),
                 "symmetry": get_text("Symmetry"),
                 "fluorescence": get_text("FL"),
-                "weight": safe_float(get_text("Carat")),           # В XML это Carat
-                "discount": safe_float(get_text("Disc_x0020__x0025_")), # Disc %
-                "pricePerCarat": safe_float(get_text("Price_x002F_Ct")), # Price/Ct
-                "finalPrice": safe_float(get_text("Amount")),      # Amount
+                "weight": safe_float(get_text("Carat")),
+                "pricePerCarat": safe_float(get_text("Price_x002F_Ct")),
+                "finalPrice": safe_float(get_text("Amount")),
+                "discount": safe_float(get_text("Disc_x0020__x0025_")),
                 "pricePerCaratINR": safe_float(get_text("RapRate")),
                 "certificate": get_text("LAB"),
                 "certificateNumber": get_text("Certificate_x0020_No"),
                 "measurements": get_text("Measurement"),
-                "table": safe_float(get_text("Tab_x0025_")),       # Tab %
-                "depth": safe_float(get_text("TotDepth_x0020__x0025_")), # TotDepth %
-                "price1": safe_float(get_text("Eye_x0020_Clean")), # Пример
-                "price2": safe_float(get_text("Key_x0020_To_x0020_Sym")),
-                "price3": safe_float(get_text("Shade")),
-                "price4": safe_float(get_text("TabBlack")),
-                "price5": safe_float(get_text("CenterInc")),
-                "girdle": get_text("Culet"),
-                
-                "publicId": str(uuid.uuid4()),
-                "id": i + 1
+                "table": safe_float(get_text("Tab_x0025_")),
+                "depth": safe_float(get_text("TotDepth_x0020__x0025_")),
+                "imageUrl": get_text("Image"),
+                "videoUrl": get_text("Video"),
+                "girdle": get_text("Culet")
             }
             parsed_data.append(record)
 
         return JSONResponse(content={
             "success": True,
-            "data": parsed_data,
-            "message": f"Converted {len(parsed_data)} records"
+            "message": "Inventory fetched successfully",
+            "data": parsed_data
         })
         
     except requests.RequestException as e:
-        raise HTTPException(status_code=502, detail=f"Ошибка при запросе к источнику: {str(e)}")
-    except ET.ParseError as e:
-        raise HTTPException(status_code=500, detail=f"Ошибка парсинга XML: {str(e)}")
+        raise HTTPException(status_code=502, detail=f"Upstream error: {str(e)}")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Внутренняя ошибка: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
 
 @app.get("/health")
 def health():
