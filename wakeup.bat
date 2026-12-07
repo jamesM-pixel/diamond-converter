@@ -9,7 +9,7 @@ echo =======================================================
 echo.
 
 :: Отправляем запрос и сохраняем код ответа в переменную
-for /f "tokens=1" %%a in ('curl -s -o nul -w "%%{http_code}" -H "x-api-key: sk_live_kHrflch9EQJBcwnCMb00RuO6zZ8y3bVN" https://diamond-converter.onrender.com/inventory') do set HTTP_CODE=%%a
+for /f "tokens=1" %%a in ('curl -s -o nul -w "%%{http_code}" -H "x-api-key: ВАШ_КЛЮЧ" https://diamond-converter.onrender.com/inventory
 
 :: Выводим результат
 echo Server response code: %HTTP_CODE%
