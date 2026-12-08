@@ -8,13 +8,16 @@ echo   Please wait (usually 30-50 seconds).
 echo =======================================================
 echo.
 
-:: Отправляем запрос и сохраняем код ответа в переменную
-for /f "tokens=1" %%a in ('curl -s -o nul -w "%%{http_code}" -H "x-api-key: ВАШ_КЛЮЧ" https://diamond-converter.onrender.com/inventory
+:: ВАЖНО: Вставьте сюда ваш реальный ключ, который вы указывали в Render
+set API_KEY=sk_live_kHrflch9EQJBcwnCMb00RuO6zZ8y3bVN
+
+:: Отправляем запрос и сохраняем код ответа
+for /f "tokens=1" %%a in ('curl -s -o nul -w "%%{http_code}" -H "x-api-key: %API_KEY%" https://diamond-converter.onrender.com/inventory') do set HTTP_CODE=%%a
 
 :: Выводим результат
 echo Server response code: %HTTP_CODE%
 
-:: Проверяем: если код 200, закрываем окно. Если другой — ждем нажатия клавиши.
+:: Проверяем: если код 200, закрываем окно.
 if "%HTTP_CODE%"=="200" (
     echo.
     echo =======================================================
